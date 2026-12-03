@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mapa Vivo Industrial 9</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* Tablero mímico de planta: columnas = años, cañerías = vínculos entre materias. Un solo tema oscuro. */
+:root{color-scheme:dark;--bg:#08131d;--panel:#0f202e;--line:#1f394d;--ink:#eaf4f8;--mute:#93adbd;--water:#5fd4f0;
+--prog:#338ced;--elec:#e76624;--ctrl:#00a888;--flu:#d28e05;--repr:#e24d8b;--sci:#0aac23;--pp:#9887ef;--gen:#7d93a3;
+--d:'Bricolage Grotesque',system-ui,sans-serif;--b:'IBM Plex Sans',system-ui,sans-serif;--m:'IBM Plex Mono',monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--b)}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--water);outline-offset:2px}
+h1,h2,h3{font-family:var(--d);text-wrap:balance;line-height:1.1}
+.wrap{max-width:1420px;margin:0 auto;padding:0 18px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:30px 0 16px;background:radial-gradient(600px 220px at 12% 0,#12405a88,transparent)}
+h1{font-size:clamp(30px,5vw,54px);font-weight:800;letter-spacing:-.02em}
+h1 em{font-style:normal;color:var(--water)}
+header p{color:var(--mute);max-width:70ch;margin-top:8px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 13px;font-weight:500}
+.btn:hover{border-color:var(--water)}.btn[aria-pressed=true]{background:var(--water);border-color:var(--water);color:#05202b}
+#q{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 12px;min-width:200px;flex:1;max-width:300px}
+.views .btn{font:800 17px var(--d);padding:10px 20px}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.lg{display:flex;gap:7px;align-items:center;background:none;border:1px solid transparent;border-radius:20px;padding:3px 10px;font-size:13px;color:var(--mute)}
+.lg i{width:10px;height:10px;border-radius:3px;background:var(--c)}.lg[aria-pressed=true]{border-color:var(--c);color:var(--ink)}
+</style>
+<header><div class="wrap">
+<h1>Una escuela, un <em>solo recorrido</em></h1>
+<p>Las materias de 1° a 6° conectadas como una red. Tocá una para ver qué enseña, de dónde viene y qué alimenta. Industrial N° 9 “15 de Noviembre”, El Calafate.</p>
+<div class="bar views" id="views" role="group" aria-label="Especialidad"></div>
+<div class="bar" id="routes" role="group" aria-label="Recorridos"></div>
+<div class="bar"><input id="q" type="search" placeholder="Buscar materia o tema (ej. PLC)" aria-label="Buscar materia"><button class="btn" id="tour">▶ Recorrer año por año</button><button class="btn" id="gen" aria-pressed="false">Mostrar formación general</button></div>
+<div class="legend" id="legend"></div>
+</div></header>
+<style>
+#msg{min-height:44px;margin:4px 0 8px;padding:10px 14px;border-left:3px solid var(--water);background:var(--panel);border-radius:0 6px 6px 0}
+#scroll{overflow:auto;border:1px solid var(--line);border-radius:12px;background:linear-gradient(#ffffff07 1px,transparent 1px) 0 0/100% 28px,#0a1925}
+#sizer{position:relative;margin:0 auto}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#stage svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.yr{position:absolute;top:12px;width:196px;border-bottom:2px solid var(--line);padding-bottom:6px;font:800 20px var(--d)}
+.yr small{display:block;font:500 11px var(--m);color:var(--mute)}.yr.on{border-color:var(--water);color:var(--water)}
+.nd{position:absolute;width:196px;height:54px;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:8px;padding:5px 9px;display:flex;flex-direction:column;justify-content:center;transition:opacity .35s,transform .2s,box-shadow .3s,top .35s}
+.nd b{font-size:12.5px;font-weight:600;line-height:1.2}.nd span{font:500 10.5px var(--m);color:var(--mute)}
+.nd[hidden]{display:none}.nd:hover{transform:translateY(-2px);box-shadow:0 6px 20px #0008,0 0 0 1px var(--c)}
+.nd.dim{opacity:.17}.nd.sel{box-shadow:0 0 0 2px var(--c),0 0 28px var(--c);background:#173146}
+.nd.rel{border-color:var(--c)}
+.e{fill:none;stroke:#3f6a85;stroke-width:1.2;opacity:.34;transition:opacity .35s}
+.e.dim{opacity:.05}
+.e.hot{stroke:var(--c);stroke-width:2.6;opacity:1;stroke-dasharray:9 6;animation:flow .8s linear infinite}
+.e.path{stroke:var(--c);opacity:.5;stroke-width:1.6}
+.e.br{stroke:#eaf4f8;stroke-dasharray:2 5;opacity:.3}.e.br.hot{stroke-width:2.4;opacity:1;stroke-dasharray:3 6}
+.sp{position:absolute;font:800 15px var(--d);color:var(--water);border-top:2px dashed var(--line);padding-top:4px}.nd.draft{border-style:dashed;border-left-style:solid}
+@keyframes flow{to{stroke-dashoffset:-15}}
+.drop{fill:var(--water);filter:drop-shadow(0 0 4px var(--water))}
+.note{font-size:12.5px;color:var(--mute);margin-top:8px}
+</style>
+<main class="wrap">
+<div id="msg" aria-live="polite">Cada columna es un año y cada línea, un vínculo pedagógico. Elegí un recorrido o tocá una materia.</div>
+<div id="scroll"><div id="sizer"><div id="stage"><svg id="svg"></svg></div></div></div>
+<p class="note">Ciclo básico y ACPI: horas y contenidos según Res. 2580/17 y 2606/19. MMO (3° a 6°): materias y horas tomadas de la planilla institucional de horarios; sus descripciones son orientativas y las tiene que validar el departamento de MMO (borde punteado). Vínculos, misiones y puentes son una propuesta.</p>
+</main>
+<style>
+#side{position:fixed;z-index:20;top:12px;right:12px;bottom:12px;width:min(390px,calc(100% - 24px));overflow:auto;background:#10263699;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--c,var(--line));border-top:6px solid var(--c,var(--water));border-radius:14px;padding:20px;box-shadow:0 20px 60px #000b;transform:translateX(115%);visibility:hidden;transition:transform .35s,visibility .35s;background-color:#0e2232f2}
+#side.open{transform:none;visibility:visible}
+@media(max-width:700px){#side{top:auto;height:68%;left:12px;transform:translateY(115%)}}
+#side h2{font-size:25px;margin:6px 36px 8px 0}#side h3{font-size:14px;margin:16px 0 6px;color:var(--water)}
+.meta{font:500 12px var(--m);color:var(--mute)}
+#x{position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--bg)}
+.lk{display:block;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:6px;padding:7px 10px;margin-bottom:6px}
+.lk b{display:block;font-size:13.5px}.lk span{font-size:12.5px;color:var(--mute)}
+.box{background:var(--bg);border-radius:8px;padding:10px 12px;font-size:13.5px}
+</style>
+<aside id="side" aria-label="Ficha de la materia"><button id="x" aria-label="Cerrar ficha">✕</button><div id="card"></div></aside>
+<style>
+section{margin-top:54px}section>h2{font-size:30px;margin-bottom:6px}section>p{color:var(--mute);max-width:70ch;margin-bottom:18px}
+.road{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;position:relative}
+.road::before{content:"";position:absolute;top:13px;left:0;right:0;height:6px;border-radius:3px;background:repeating-linear-gradient(90deg,var(--water) 0 18px,#1d5a70 18px 30px);animation:pipe 1.2s linear infinite}
+@keyframes pipe{to{background-position:30px 0}}
+.st{padding-top:44px;position:relative}.st::before{content:"";position:absolute;top:5px;left:0;width:22px;height:22px;border-radius:50%;background:var(--bg);border:5px solid var(--water)}
+.st h3{font-size:20px}.st dt{font:500 11px var(--m);color:var(--water);margin-top:10px}.st dd{font-size:13.5px}
+@media(max-width:850px){.road{grid-template-columns:1fr}.road::before{top:0;bottom:0;left:8px;right:auto;width:6px;height:auto;animation:none}.st{padding:0 0 8px 40px}.st::before{top:3px}}
+.tbl{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font:500 12px var(--m);color:var(--mute)}td:first-child{font-weight:600}
+</style>
+<div class="wrap">
+<section><h2>El camino a recorrer</h2><p>Un hilo conductor posible, el agua, que cada año vuelve con más herramientas.</p><div class="road" id="road"></div></section>
+<section><h2>Cómo responde la escuela al PEI</h2><p>Prioridades y acuerdos del PEI de trabajo (fecha de elaboración 16/09/2026) llevados a acciones concretas.</p>
+<div class="tbl"><table><thead><tr><th>EL PEI PLANTEA</th><th>QUÉ HACEMOS EN EL MAPA</th><th>EVIDENCIA PARA REVISAR</th></tr></thead><tbody>
+<tr><td>Comprensión lectora y expresión oral y escrita</td><td>Consignas marcadas por verbo y dato; informe técnico y defensa oral en Prácticas, con Lengua e Inglés Técnico</td><td>Rúbrica común de informe y exposición</td></tr>
+<tr><td>Resolución de problemas y aprendizaje basado en proyectos (ABP)</td><td>Un problema real por año sobre el hilo del agua</td><td>Proyecto presentado en Expotécnica</td></tr>
+<tr><td>Articular formación general, científica y técnica</td><td>Matemática y Física resuelven datos de Hidráulica, Electricidad y Sensores</td><td>Banco de problemas compartido</td></tr>
+<tr><td>Trabajo en equipo y autonomía</td><td>Roles rotativos: programación, planos, electrónica y documentación</td><td>Planilla de seguimiento con roles</td></tr>
+<tr><td>Acompañar trayectorias y prevenir el abandono</td><td>Diagnóstico común en marzo y misiones cortas con devolución rápida</td><td>Comparación entre diagnóstico y cierre</td></tr>
+<tr><td>Soluciones a problemas locales y sustentabilidad</td><td>Agua, energía e infraestructura; vínculo con SPSE y sectores productivos</td><td>Visitas, comitentes y devoluciones</td></tr>
+<tr><td>Sentido de pertenencia: dos orientaciones, una escuela</td><td>Taller común en 1° y 2° y proyecto conjunto ACPI y MMO</td><td>Al menos un proyecto conjunto en 2027</td></tr>
+</tbody></table></div>
+<p class="note">Próximo hito según el PEI: revisión en noviembre de 2027.</p></section>
+<section><h2>Todas las materias</h2><p>La misma información en lista. Tocá una para abrir su ficha.</p><div id="list"></div></section>
+</div>
+<style>
+.grp h3{font-size:19px;margin:18px 0 8px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}.grid .lk{background:var(--panel);margin:0;height:100%}
+footer{padding:40px 18px;text-align:center;color:var(--mute);font-size:13px}
+</style>
+<footer>Propuesta de trabajo · Jefatura ACPI, para construir junto a MMO · 2026</footer>
+<script>
+const L={sci:["Ciencias base"],prog:["Programación e informática"],elec:["Electricidad y electrónica"],ctrl:["Control y automatización"],flu:["Fluidos y mecánica"],repr:["Planos, seguridad y gestión"],pp:["Talleres y prácticas"],gen:["Formación general"]};
+const N={},A=[];
+function n(id,y,l,name,h,d,mmo){N[id]={id,y,l,name,h,d,mmo};A.push(N[id])}
+n("mat1",1,"sci","Matemática",5,"Base de cálculo y razonamiento para todo lo técnico.","Cómputos, medidas y escalas.");
+n("fis1",1,"sci","Física",3,"Primeras magnitudes, mediciones y fenómenos.");
+n("qui1",1,"sci","Química",3,"Materia, cambios físicos y químicos y trabajo seguro en laboratorio.","Materiales y mezclas de obra.");
+n("tec1",1,"ctrl","Educación Tecnológica",3,"Procesos y energía: máquinas hidráulicas y neumáticas, circuitos eléctricos y fuentes renovables.","Mirada común sobre procesos y servicios.");
+n("inf1",1,"prog","Informática",3,"Hardware, sistemas operativos, procesador de texto, planillas, redes e internet.","Herramienta compartida de documentación.");
+n("dib1",1,"repr","Dibujo Técnico",3,"Normas IRAM, líneas, escalas, acotación y vistas.","El plano es el idioma común de ACPI y MMO.");
+n("tal1",1,"pp","Taller I",9,"Rotación por Carpintería, Electricidad, Herrería y Hojalatería y Ajuste Mecánico.","Taller compartido: nadie eligió todavía especialidad.");
+n("mat2",2,"sci","Matemática",5,"Profundiza álgebra, funciones y resolución de problemas.","Cálculo de superficies y volúmenes.");
+n("fis2",2,"sci","Física",3,"Amplía fuerzas, energía y fenómenos medibles.");
+n("qui2",2,"sci","Química",3,"Continúa el estudio de la materia y el laboratorio.");
+n("tec2",2,"ctrl","Educación Tecnológica",3,"Información y control: sensores, lazo abierto y cerrado, controladores programables.","Control aplicado a edificios.");
+n("inf2",2,"prog","Informática Técnica Aplicada",3,"Planillas, bases de datos, multimedia y análisis de páginas web.","Cómputos y presentación de proyectos.");
+n("dib2",2,"repr","Dibujo y Representación Técnica",3,"Perspectivas, cortes, piezas y diseño asistido (CAD).","Planos y CAD compartidos.");
+n("tal2",2,"pp","Taller II",9,"Electricidad II y Soldadura obligatorias, más dos secciones optativas definidas según el perfil (por ejemplo Electrónica básica o Construcciones).","Las optativas pueden servir a las dos especialidades.");
+n("mat3",3,"sci","Matemática",6,"Herramientas de cálculo para la especialidad.");
+n("fis3",3,"sci","Física Aplicada",5,"Cinemática, energía, calor y fundamentos de electrotecnia.");
+n("qui3",3,"sci","Química Aplicada",3,"Reacciones, pH, electroquímica, pilas y corrosión.","Corrosión y materiales en instalaciones.");
+n("infa",3,"prog","Informática Aplicada",3,"Sistema informático, texto, planillas, bases de datos y SQL. Propuesta: sumar HTML y CSS para documentar proyectos.");
+n("dib3",3,"repr","Dibujo Técnico y Representación Gráfica",4,"Normas, proyecciones, perspectivas, croquis y planos con computadora.","Lectura y producción de planos.");
+n("seg3",3,"repr","Seguridad e Higiene y Protección Ambiental",3,"Prevención de riesgos, mediciones normalizadas, informes y cuidado ambiental.","Seguridad en obra: una norma de cuidado para toda la escuela.");
+n("tctl",3,"ctrl","Taller: Tecnología de Control",6,"Sistemas de control, sensores, actuadores, lógica digital y cableada.","Domótica de una maqueta.");
+n("tpro",3,"prog","Taller de Programación",6,"Algoritmos y paradigmas imperativo, funcional y de objetos. Python y Arduino como puente con el hardware.","Programar la maqueta que construye MMO.");
+n("mat4",4,"sci","Matemática",5,"Continúa la base de cálculo para señales y circuitos.");
+n("ens4",4,"prog","Ensayo y Evaluación con Simulación",3,"Simuladores de circuitos y autómatas, depuración, verificación y documentación.");
+n("rep4",4,"repr","Representación Gráfica e Interpretación de Planos",3,"Planos, simbología, normas eléctricas y AutoCAD en 2D y 3D.","Planos eléctricos de una obra.");
+n("aut4",4,"ctrl","Automatización",6,"Aire comprimido, diagramas funcionales, lógica cableada y programable, interfaces y controladores.");
+n("alg4",4,"prog","Algoritmos y Programación",6,"Python en profundidad: listas, pilas, colas, árboles, ordenamiento y búsqueda.","Procesar cómputos y consumos.");
+n("dig4",4,"elec","Electrónica Digital",6,"Álgebra de Boole, compuertas, circuitos combinacionales y secuenciales.");
+n("cir4",4,"elec","Electrónica y Circuitos Eléctricos",6,"Corriente continua y alterna, leyes de circuitos, diodos, transistores y amplificadores.","Instalaciones eléctricas.");
+n("anm5",5,"sci","Análisis Matemático",4,"Integrales, varias variables, ecuaciones diferenciales y series.");
+n("eco5",5,"repr","Economía",2,"Factores y procesos productivos, costos, calidad y desarrollo sustentable.","Presupuestos y viabilidad.");
+n("sen5",5,"ctrl","Sensores y Transductores",4,"Medir temperatura, presión, caudal, nivel, proximidad y posición.","Monitoreo de un edificio.");
+n("red5",5,"prog","Redes y Comunicación",5,"Modelos OSI y TCP/IP, cableado, switches, routers y direccionamiento.","Cableado estructurado en obra.");
+n("dep5",5,"ctrl","Dispositivos Electrónicos Programables",6,"Microcontroladores según la resolución. El programa 2026 lo orienta a PLC LOGO!.");
+n("maq5",5,"elec","Control de Máquinas Eléctricas",6,"Contactores, protecciones, puesta a tierra, transformadores y motores.","Puesta a tierra y protecciones.");
+n("hyn5",5,"flu","Sistemas Hidráulicos y Neumáticos",4,"Compresores, bombas, cilindros, válvulas, circuitos y mantenimiento.","Instalaciones de agua y bombeo.");
+n("mec5",5,"flu","Sistemas Mecánicos",4,"Equilibrio, estructuras, movimiento y órganos de transmisión.","Estructuras y esfuerzos.");
+n("pp1",5,"pp","Práctica Profesionalizante I",4,"Proyecto dentro de la escuela. En 2026: instalación domiciliaria adaptada a domótica.","El proyecto conjunto más natural: una casa.");
+n("jur6",6,"repr","Marco Jurídico",3,"Normas que encuadran el ejercicio profesional del técnico.","Marco legal para dos perfiles.");
+n("adm6",6,"repr","Administración y Gestión de Mantenimiento",2,"Organizar, planificar y gestionar el mantenimiento.","Mantenimiento del edificio escolar.");
+n("sca6",6,"ctrl","Supervisión, Control y Adquisición de Datos",6,"SCADA, comunicaciones industriales, Modbus, lazo PID. Con Node-RED, MQTT y el PLC S7-1200.","Tablero de datos de un edificio.");
+n("emb6",6,"prog","Sistemas Embebidos",6,"Microcontroladores de 16 y 32 bits, máquinas de estado, objetos y tiempo real. ESP32.","Dispositivos para domótica.");
+n("acc6",6,"elec","Control de Máquinas Eléctricas y Accionamientos",8,"Comando, maniobra y accionamiento de máquinas eléctricas, con montajes y mediciones.");
+n("lhn6",6,"flu","Laboratorio de Hidráulica y Neumática",4,"Lectura de circuitos, simbología normalizada, montaje y ensayo.","Redes de agua ensayadas.");
+n("lme6",6,"flu","Laboratorio de Mecatrónica",5,"Diseñar, montar, medir y presentar dispositivos mecatrónicos.","Mecanismos para una obra.");
+n("pp2",6,"pp","Práctica Profesionalizante II",5,"Formación en ambientes de trabajo y proyectos de automatización y control.","Comitentes y obras reales.");
+const G={Lengua:[[1,5],[2,5],[3,4],[4,4]],"Geografía":[[1,3],[2,3],[3,2]],Historia:[[1,3],[2,3],[3,2]],"Inglés":[[1,3],[2,3],[3,3],[4,3],[5,3],[6,3]],"Biología":[[1,3],[2,3]],"Formación Ética y Ciudadana":[[1,3],[2,3],[3,2]],"Educación Física":[[1,3],[2,3],[3,3],[4,3],[5,3],[6,3]]};
+const GD={Lengua:"Lectura, escritura y oralidad: la base de todo informe técnico.","Geografía":"Territorio, recursos naturales y ambiente.",Historia:"Procesos sociales que dan contexto a la técnica.","Inglés":"Lengua extranjera; desde 4° es Inglés Técnico, clave para manuales y hojas de datos.","Biología":"Seres vivos, salud y ambiente.","Formación Ética y Ciudadana":"Convivencia, derechos y ciudadanía.","Educación Física":"Cuerpo, salud y trabajo en equipo."};
+for(const k in G)G[k].forEach(([y,h])=>n(k+y,y,"gen",k==="Lengua"?"Lengua y Literatura":k==="Inglés"&&y>3?"Inglés Técnico":k,h,GD[k],"Se comparte con MMO como parte del tronco común."));
+const E=[];
+function e(a,b,w){E.push({a,b,w})}
+["mat","fis","qui","tec"].forEach(k=>e(k+1,k+2,"Continuidad entre 1° y 2°"));e("inf1","inf2","De usar herramientas a organizar datos");e("dib1","dib2","Del instrumento al CAD");e("tal1","tal2","Del oficio básico a la electricidad aplicada");
+[["mat2","mat3","Base de cálculo"],["fis2","fis3","Magnitudes que pasan a electrotecnia"],["qui2","qui3","Profundiza la materia"],["tec2","tctl","Lazos de control y sensores"],["tec2","tpro","Controladores programables"],["inf2","infa","Planillas, datos y web"],["inf2","tpro","Lógica y herramientas digitales"],["dib2","dib3","Vistas, cortes y CAD"],["tal2","tctl","Electricidad práctica"],["tal2","seg3","Hábitos seguros en taller"],["tal2","cir4","Electricidad II y circuitos"],
+["mat3","mat4","Continuidad"],["mat3","dig4","Sistemas de numeración"],["fis3","cir4","Ohm y Kirchhoff"],["infa","tpro","Documentar lo programado"],["tpro","alg4","De paradigmas a estructuras de datos"],["tpro","ens4","Probar el código en simulación"],["tctl","aut4","Del lazo simple al automatismo"],["tctl","dig4","Lógica y compuertas"],["dib3","rep4","Planos eléctricos"],["seg3","maq5","Trabajo seguro con tensión"],["qui3","sen5","Variables como pH y temperatura"],
+["mat4","anm5","Base del análisis"],["dig4","dep5","Lógica dentro del controlador"],["cir4","sen5","Acondicionar señales"],["cir4","maq5","Circuitos de mando y potencia"],["aut4","dep5","Programar automatismos"],["aut4","hyn5","Neumática y diagramas"],["alg4","dep5","Estructuras y subprogramas"],["alg4","red5","Lógica para comunicar datos"],["rep4","maq5","Simbología normalizada"],["rep4","pp1","Carpeta técnica"],["ens4","dep5","Simular antes de montar"],["fis3","hyn5","Fluidos, presión y calor"],["fis3","mec5","Fuerzas y energía"],["tec1","hyn5","Primer contacto con máquinas hidráulicas"],
+["sen5","sca6","Datos que se supervisan"],["sen5","emb6","Entradas del sistema embebido"],["red5","sca6","Redes industriales"],["red5","emb6","Conectividad y protocolos"],["dep5","emb6","Del microcontrolador al sistema"],["dep5","sca6","PLC integrado a SCADA"],["maq5","acc6","Continuidad directa"],["hyn5","lhn6","De la teoría al banco de ensayo"],["mec5","lme6","Mecanismos en dispositivos"],["anm5","sca6","Base matemática del control PID"],["eco5","adm6","Costos y recursos"],["pp1","pp2","De la escuela al ambiente de trabajo"],["sen5","pp1","Sensado en la casa domótica"],["maq5","pp1","Instalación eléctrica"],["dep5","pp1","Control programado"],
+["emb6","pp2","Prototipo industrializado"],["sca6","pp2","Supervisión del proyecto"],["acc6","pp2","Accionamientos"],["lhn6","pp2","Fluídica aplicada"],["lme6","pp2","Integración mecatrónica"],["adm6","pp2","Plan de mantenimiento"],["jur6","pp2","Marco profesional"],["Lengua4","pp1","Memoria descriptiva"],["Inglés5","dep5","Manuales y hojas de datos"],["Inglés6","pp2","Documentación técnica"]].forEach(x=>e(...x));
+["Lengua","Geografía","Historia","Inglés","Biología","Formación Ética y Ciudadana","Educación Física"].forEach(k=>{const g=G[k];for(let i=1;i<g.length;i++)e(k+g[i-1][0],k+g[i][0],"Continuidad de la materia")});
+
+/* ===== MMO (3° a 6°): grilla de la planilla de horarios; descripciones a validar ===== */
+A.forEach(m=>{if(m.y>2&&m.l!="gen")m.sp="acpi"});
+function o(id,y,l,name,h,d,t){n(id,y,l,name,h,d);const m=N[id];m.sp="mmo";m.t_=t||0}
+o("m_mat3",3,"sci","Matemática",6,"Herramientas de cálculo para medir, proporcionar y dimensionar.");
+o("m_fis3",3,"sci","Física Aplicada",5,"Fuerzas, energía, calor y electricidad aplicadas a la construcción.");
+o("m_qui3",3,"sci","Química Aplicada",3,"Reacciones, corrosión y comportamiento químico de los materiales.");
+o("m_inf3",3,"prog","Informática Aplicada",3,"Herramientas digitales para documentar y calcular proyectos.");
+o("m_dib3",3,"repr","Dibujo y Representación Gráfica",4,"Normas, vistas, cortes y planos como lenguaje de la obra.");
+o("m_seg3",3,"repr","Seguridad e Higiene y Protección Ambiental",3,"Prevención de riesgos en taller y obra y cuidado ambiental.");
+o("m_tal3",3,"pp","Taller de la Especialidad",null,"Primeras prácticas propias de la construcción.");
+o("m_mat4",4,"sci","Matemática",5,"Cálculo para estructuras, superficies y volúmenes.");
+o("m_ens4",4,"prog","Ensayo y Evaluación con Simulación",3,"Probar y evaluar soluciones en entornos de simulación.");
+o("m_rep4",4,"repr","Representación Gráfica e Interpretación de Planos",4,"Lectura y producción de planos de obra.");
+o("m_mate4",4,"flu","Tecnología de los Materiales",3,"Propiedades, ensayo y selección de materiales de construcción.");
+o("m_est4",4,"flu","Estática y Resistencia de Materiales",4,"Fuerzas, equilibrio y esfuerzos en elementos resistentes.");
+o("m_arq4",4,"ctrl","Arquitectura",4,"Espacio, función y forma: cómo se piensa un edificio.");
+o("m_pro14",4,"ctrl","Proyecto I",4,"Primer proyecto integrador de diseño.");
+o("m_idog4",4,"ctrl","Idea y Diseño de la Obra Gruesa",3,"Diseñar fundaciones, muros y cerramientos principales.",5);
+o("m_cmog4",4,"elec","Construcción y Mantenimiento de la Obra Gruesa",3,"Ejecutar y conservar la obra gruesa.",5);
+o("m_anm5",5,"sci","Análisis Matemático",3,"Funciones, derivadas e integrales aplicadas al cálculo técnico.");
+o("m_eco5",5,"repr","Economía",3,"Costos, recursos y viabilidad de un proyecto.");
+o("m_pro25",5,"ctrl","Proyecto II",4,"Proyecto de mayor complejidad que integra obra e instalaciones.");
+o("m_idoh5",5,"flu","Idea y Diseño de la Obra de Hormigón Armado",4,"Diseño de elementos de hormigón armado.",2);
+o("m_idom5",5,"flu","Idea y Diseño de la Obra Metálica y de Madera",3,"Diseño de soluciones en metal y madera.",2);
+o("m_cmof5",5,"elec","Construcción y Mantenimiento de la Obra Fina",3,"Revoques, pisos, revestimientos y terminaciones.",2);
+o("m_cmis5",5,"elec","Construcción y Mantenimiento de Instalaciones Sanitarias",4,"Redes de agua, desagües y artefactos.",2);
+o("m_cmit5",5,"elec","Construcción y Mantenimiento de Instalaciones Térmicas y Eléctricas",4,"Instalaciones eléctricas, de calefacción y térmicas.",2);
+o("m_pp15",5,"pp","Práctica Profesionalizante I",4,"Primera aplicación integrada en situaciones profesionales.");
+o("m_jur6",6,"repr","Marco Jurídico",3,"Normas y responsabilidades del ejercicio profesional.");
+o("m_adm6",6,"repr","Administración y Conducción de Obras",2,"Planificar, organizar y conducir equipos de obra.");
+o("m_ide6",6,"ctrl","Idea y Diseño de Edificios (Proyecto Final)",8,"El proyecto final que reúne toda la trayectoria.",4);
+o("m_eva6",6,"repr","Evaluación Técnica y Comercial de Edificios",5,"Cómputo y presupuesto.");
+o("m_estr6",6,"flu","Idea y Diseño de la Estructura de Edificios",5,"Cálculo de estructuras.",2);
+o("m_sis6",6,"flu","Estructura Sismorresistente",4,"Comportamiento y diseño de estructuras frente a sismos.");
+o("m_via6",6,"elec","Obras Viales y Topografía",3,"Medir el terreno y construir y mantener obras viales.",2);
+o("m_pp26",6,"pp","Práctica Profesionalizante II",5,"Formación en situaciones reales de trabajo.");
+[["mat2","m_mat3","Base de cálculo"],["fis2","m_fis3","Magnitudes y fuerzas"],["qui2","m_qui3","Profundiza la materia"],["inf2","m_inf3","Planillas y datos"],["dib2","m_dib3","Vistas, cortes y CAD"],["tal2","m_tal3","Del taller común a la obra"],["tal2","m_seg3","Hábitos seguros"],["tec2","m_tal3","Procesos y sistemas técnicos"],
+["m_mat3","m_mat4","Continuidad"],["m_fis3","m_est4","Fuerzas y equilibrio"],["m_qui3","m_mate4","Química de los materiales"],["m_dib3","m_rep4","Planos de obra"],["m_dib3","m_arq4","Representar el espacio"],["m_inf3","m_ens4","Herramientas de simulación"],["m_tal3","m_cmog4","Práctica de obra"],["m_tal3","m_idog4","De ejecutar a diseñar"],["m_seg3","m_cmog4","Seguridad en obra"],
+["m_mat4","m_anm5","Base del análisis"],["m_est4","m_idoh5","Esfuerzos en hormigón"],["m_est4","m_idom5","Esfuerzos en metal y madera"],["m_mate4","m_idoh5","Materiales del hormigón"],["m_mate4","m_cmof5","Elección de terminaciones"],["m_arq4","m_pro25","Criterios de diseño"],["m_pro14","m_pro25","Continuidad del proyecto"],["m_idog4","m_idoh5","Del cerramiento a la estructura"],["m_cmog4","m_cmof5","De la obra gruesa a la fina"],["m_cmog4","m_cmis5","Obra lista para instalaciones"],["m_cmog4","m_cmit5","Canalizaciones y montaje"],["m_rep4","m_cmis5","Planos de instalaciones"],["m_rep4","m_cmit5","Simbología en planos"],["m_rep4","m_pp15","Documentación técnica"],
+["m_anm5","m_estr6","Cálculo estructural"],["m_idoh5","m_estr6","Estructura de hormigón"],["m_idom5","m_estr6","Estructuras metálicas y de madera"],["m_idoh5","m_sis6","Diseño ante sismos"],["m_pro25","m_ide6","Camino al proyecto final"],["m_cmof5","m_eva6","Rubros a computar"],["m_cmis5","m_ide6","Instalaciones del edificio"],["m_cmit5","m_ide6","Instalaciones del edificio"],["m_eco5","m_eva6","Costos y presupuesto"],["m_eco5","m_adm6","Recursos de obra"],["m_pp15","m_pp26","Más autonomía"],
+["m_estr6","m_ide6","La estructura del proyecto"],["m_eva6","m_ide6","Cómputo y presupuesto"],["m_adm6","m_pp26","Conducción de obra"],["m_jur6","m_pp26","Marco profesional"],["m_via6","m_pp26","Trabajo en terreno"],["m_ide6","m_pp26","Proyecto aplicado"],["Lengua4","m_pp15","Memoria descriptiva"],["Inglés6","m_pp26","Documentación técnica"]].forEach(x=>e(...x));
+function br(a,b,w){E.push({a,b,w,br:1})}
+br("mat3","m_mat3","Banco de problemas compartido");br("seg3","m_seg3","Una misma cultura de seguridad");br("infa","m_inf3","Documentar proyectos conjuntos");br("dib3","m_dib3","El plano como idioma común");br("tpro","m_tal3","Programar la maqueta que construye MMO");br("tctl","m_tal3","Domótica sobre la maqueta");br("alg4","m_ens4","Datos y simulación");br("rep4","m_rep4","Planos eléctricos y de obra");br("cir4","m_mate4","Conductores y aislantes");br("hyn5","m_cmis5","Bombeo y redes de agua");br("maq5","m_cmit5","Instalación, protecciones y puesta a tierra");br("pp1","m_pp15","Una vivienda: obra y domótica");br("mec5","m_idom5","Esfuerzos y uniones");br("sca6","m_ide6","Tablero de datos del edificio");br("emb6","m_cmit5","Dispositivos para la instalación");br("adm6","m_adm6","Mantenimiento y conducción");br("jur6","m_jur6","Marco profesional compartido");br("pp2","m_pp26","Proyecto final conjunto");
+const R0=[["todo","Todo el mapa",null,"Cada columna es un año y cada línea, un vínculo pedagógico. Elegí un recorrido o tocá una materia."],
+["prog","Programación",["inf1","inf2","tec2","tpro","infa","alg4","ens4","red5","dep5","emb6","sca6","pp2"],"Programación: de usar la computadora a programar y supervisar equipos industriales."],
+["elec","Electricidad",["tal1","tal2","fis3","cir4","dig4","maq5","sen5","acc6","pp1","pp2"],"Electricidad: del primer empalme al accionamiento de máquinas."],
+["auto","Automatización",["tec1","tec2","tctl","aut4","dig4","dep5","sen5","hyn5","lhn6","sca6","lme6","pp2"],"Automatización: medir, decidir y accionar."],
+["agua","Hilo del agua",["tec1","dib1","tec2","inf2","tal2","tctl","tpro","alg4","dep5","sen5","hyn5","red5","pp1","lhn6","sca6","emb6"],"El agua: se observa en 1° y 2°, se mide en 3°, se procesa en 4°, se automatiza en 5° y se supervisa en 6°."],
+["una","Una sola escuela",["mat1","mat2","dib1","dib2","inf1","inf2","tec1","tec2","tal1","tal2","seg3","dib3","tpro","tctl","rep4","pp1"],"Puntos de encuentro con MMO: tronco común, planos, seguridad, taller y proyecto compartido."]];
+const T="Cada columna es un año y cada línea, un vínculo pedagógico. Elegí un recorrido o tocá una materia.";
+const aguaM=["tec1","dib1","tec2","inf2","tal2","m_dib3","m_tal3","m_rep4","m_mate4","m_cmog4","m_cmis5","m_pro25","m_ide6","m_eva6"];
+const VR={acpi:R0,
+mmo:[["todo","Todo el mapa",null,T],["dis","Diseño y proyecto",["dib1","dib2","m_dib3","m_arq4","m_pro14","m_idog4","m_pro25","m_ide6","m_pp26"],"Diseño: del croquis al proyecto final."],["obra","Construcción e instalaciones",["tal1","tal2","m_tal3","m_cmog4","m_cmof5","m_cmis5","m_cmit5","m_via6","m_pp15","m_pp26"],"Obra: del taller común a la ejecución y el mantenimiento."],["estr","Estructuras y materiales",["fis1","fis2","m_fis3","m_qui3","m_mate4","m_est4","m_idoh5","m_idom5","m_estr6","m_sis6"],"Estructuras: de las fuerzas al cálculo."],["agua","Hilo del agua",aguaM,"El agua en MMO: del croquis a la instalación sanitaria y su presupuesto."],R0[5]],
+ambas:[["todo","Todo el mapa",null,"Las dos especialidades sobre un tronco común. Las líneas punteadas blancas son puentes: tocá una materia para verlos."],["puentes","Puentes ACPI y MMO",null,"Dieciocho puentes propuestos entre las dos especialidades."],["agua","Hilo del agua",[...new Set([...R0[4][2],...aguaM])],"Un mismo problema, dos miradas: MMO construye la instalación y ACPI la mide, automatiza y supervisa."]]};
+VR.acpi[5]=["una","Una sola escuela",R0[5][2],R0[5][3]];
+let view="ambas",R=VR[view];
+const $=s=>document.getElementById(s),NS="http://www.w3.org/2000/svg",still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const W=1370,CW=228;let showGen=false,sel=null,route="todo",line=null,timer=null,H=0;
+const stage=$("stage"),svg=$("svg"),col=y=>14+(y-1)*CW;
+const YS=["Ciclo Básico","Ciclo Básico","Ciclo Superior","Ciclo Superior","Ciclo Superior","Ciclo Superior"],yh=[];
+for(let y=1;y<7;y++){const d=document.createElement("div");d.className="yr";d.style.left=col(y)+"px";d.innerHTML=y+"° año<small>"+YS[y-1]+"</small>";stage.append(d);yh.push(d)}
+const order=["sci","prog","elec","ctrl","flu","repr","pp","gen"];
+const LV={acpi:{},mmo:{prog:"Informática y simulación",elec:"Construcción e instalaciones",ctrl:"Diseño y proyecto",flu:"Estructuras y materiales",repr:"Planos, seguridad, costos y gestión"},ambas:{prog:"Programación e informática",elec:"Electricidad · Obra",ctrl:"Control · Diseño",flu:"Fluidos y mecánica · Estructuras"}};
+const lname=k=>LV[view][k]||L[k][0];
+const hrs=m=>m.h==null?"horas a confirmar":m.t_?`${m.h} h + ${m.t_} de taller`:`${m.h} h cátedra`;
+A.forEach(m=>{const b=document.createElement("button");b.className="nd";b.style.setProperty("--c",`var(--${m.l})`);b.innerHTML=`<b>${m.name.replace("Construcción y Mantenimiento","Constr. y Mant.").replace("Instalaciones Térmicas y Eléctricas","Inst. Térmicas y Eléctricas")}</b><span>${hrs(m)}</span>`;if(m.sp=="mmo")b.classList.add("draft");b.title=m.name;b.onclick=()=>pick(m.id);b.onmouseenter=()=>{if(!sel&&!timer)paint(m.id)};b.onmouseleave=()=>{if(!sel&&!timer)paint()};m.el=b;stage.append(b)});
+E.forEach(x=>{x.el=document.createElementNS(NS,"path");x.el.setAttribute("class",x.br?"e br":"e");x.el.style.setProperty("--c",x.br?"#eaf4f8":`var(--${N[x.a].l})`);svg.append(x.el)});
+const drops=still?[]:E.filter((x,i)=>i%5==0&&!x.br&&N[x.a].l!="gen").map((x,i)=>{const c=document.createElementNS(NS,"circle");c.setAttribute("r",2.6);c.setAttribute("class","drop");svg.append(c);return{x,c,o:(i*.37)%1}});
+const tags=["ACPI","MMO"].map(t=>{const d=document.createElement("div");d.className="sp";d.textContent=t;stage.append(d);return d});
+const vis=m=>(showGen||m.l!="gen")&&(!m.sp||view=="ambas"||m.sp==view);
+function layout(){const gap=showGen?8:16,st=54+gap;A.forEach(m=>m.el.hidden=!vis(m));
+const col_=(y,f)=>A.filter(m=>m.y==y&&vis(m)&&f(m)).sort((a,b)=>order.indexOf(a.l)-order.indexOf(b.l));
+const both=view=="ambas",top=both?96:72;let maxA=0;
+if(both)for(let y=3;y<7;y++)maxA=Math.max(maxA,col_(y,m=>m.sp=="acpi").length);
+const yM=top+maxA*st+40;H=0;
+for(let y=1;y<7;y++){const put=(list,t)=>{list.forEach(m=>{m.x=col(y);m.t=t;m.el.style.left=m.x+"px";m.el.style.top=t+"px";t+=st});H=Math.max(H,t+10);return t};
+if(both&&y>2){const t=put(col_(y,m=>m.sp=="acpi"),top);put(col_(y,m=>m.sp=="mmo"),yM);put(col_(y,m=>!m.sp),Math.max(H,yM+9*st)+0)}else put(col_(y,m=>true),both?top:72)}
+tags.forEach((d,i)=>{d.hidden=!both;d.style.left=col(3)+"px";d.style.width=(W-col(3)-14)+"px";d.style.top=(i?yM-30:66)+"px"});
+E.forEach(x=>{const a=N[x.a],b=N[x.b];x.off=a.el.hidden||b.el.hidden||(x.br&&!both);x.el.style.display=x.off?"none":"";if(x.off)return;const y1=a.t+27,y2=b.t+27;let d;if(a.y==b.y){const X=a.x+196;d=`M${X} ${y1}C${X+30} ${y1} ${X+30} ${y2} ${X} ${y2}`}else{const X=a.x+196,m=(b.x-X)/2;d=`M${X} ${y1}C${X+m} ${y1} ${b.x-m} ${y2} ${b.x} ${y2}`}x.el.setAttribute("d",d);x.len=x.el.getTotalLength()});
+stage.style.width=W+"px";stage.style.height=H+"px";svg.setAttribute("width",W);svg.setAttribute("height",H);fit()}
+function fit(){const s=Math.min(1,Math.max(.72,$("scroll").clientWidth/W));stage.style.transform=`scale(${s})`;$("sizer").style.width=W*s+"px";$("sizer").style.height=H*s+"px";stage.s=s}
+function walk(id,dir,set){E.forEach(x=>{if(x.br||x.off)return;const f=dir>0?x.a:x.b,t=dir>0?x.b:x.a;if(f==id&&!set.has(t)){set.add(t);walk(t,dir,set)}});return set}
+function paint(h){const id=h||sel;let on=null,hot=()=>false,path=()=>false;
+if(id){const up=walk(id,-1,new Set([id])),dn=walk(id,1,new Set([id]));on=new Set([...up,...dn]);E.forEach(x=>{if(!x.off&&(x.a==id||x.b==id)){on.add(x.a);on.add(x.b)}});hot=x=>x.a==id||x.b==id;path=x=>(up.has(x.a)&&up.has(x.b))||(dn.has(x.a)&&dn.has(x.b))}
+else if(line){on=new Set(A.filter(m=>m.l==line).map(m=>m.id));hot=x=>on.has(x.a)&&on.has(x.b);path=x=>on.has(x.a)||on.has(x.b)}
+else if(route=="puentes"){on=new Set(E.filter(x=>x.br).flatMap(x=>[x.a,x.b]));hot=x=>x.br}
+else if(route!="todo"){on=new Set(R.find(r=>r[0]==route)[2]);hot=x=>on.has(x.a)&&on.has(x.b)}
+A.forEach(m=>{m.el.classList.toggle("dim",!!on&&!on.has(m.id));m.el.classList.toggle("rel",!!on&&on.has(m.id));m.el.classList.toggle("sel",m.id==id)});
+E.forEach(x=>{const k=hot(x),p=!k&&path(x);x.el.setAttribute("class","e"+(x.br?" br":"")+(k?" hot":p?" path":on?" dim":""));x.on=!on||k||p})}
+const lk=(id,w)=>`<button class="lk" data-id="${id}" style="--c:var(--${N[id].l})"><b>${N[id].name} · ${N[id].y}°${N[id].sp?" · "+N[id].sp.toUpperCase():""}</b><span>${w}</span></button>`;
+const water={tec1:"Observar el recorrido del agua en la escuela.",dib1:"Dibujar el croquis del recorrido.",tec2:"Identificar qué se mide y qué se controla en un tanque.",inf2:"Registrar consumos en una planilla.",tal2:"Armar el circuito de una bomba didáctica.",tctl:"Sensar nivel y accionar una salida.",tpro:"Programar el control con Python y Arduino.",alg4:"Ordenar y buscar en datos de consumo.",dep5:"Automatizar el bombeo con PLC LOGO!.",sen5:"Elegir sensores de nivel y caudal.",hyn5:"Analizar bombas y válvulas.",red5:"Comunicar las mediciones por red.",pp1:"Llevarlo a un comitente real.",lhn6:"Ensayar el circuito hidráulico.",sca6:"Supervisar con SCADA, MQTT y Node-RED.",emb6:"Nodo ESP32 que mide y transmite."};
+Object.assign(water,{m_dib3:"Representar la instalación de agua de la maqueta.",m_tal3:"Construir la maqueta con su recorrido de agua.",m_rep4:"Leer y dibujar planos de la red.",m_mate4:"Comparar cañerías, tanques y corrosión.",m_cmog4:"Prever apoyos y pases para la instalación.",m_cmis5:"Montar y mantener la instalación sanitaria.",m_pro25:"Integrar reserva y bombeo al proyecto.",m_ide6:"Proyectar el uso eficiente del agua en el edificio.",m_eva6:"Computar y presupuestar la instalación."});
+const docs=["dep5","maq5","hyn5","pp1","lhn6"];
+function pick(id,scroll){stop();const m=N[id];if(m.sp&&view!="ambas"&&m.sp!=view)setView(m.sp);if(m.l=="gen"&&!showGen)toggleGen();sel=id;paint();
+const inn=E.filter(x=>!x.br&&!x.off&&x.b==id),out=E.filter(x=>!x.br&&!x.off&&x.a==id),pts=E.filter(x=>x.br&&(x.a==id||x.b==id)),side=$("side");side.style.setProperty("--c",`var(--${m.l})`);
+$("card").innerHTML=`<div class="meta">${m.y}° año · ${m.sp?m.sp.toUpperCase():"Común"} · ${lname(m.l)} · ${hrs(m)} semanales</div><h2>${m.name}</h2><p>${m.d}</p>${m.sp=="mmo"?'<div class="box">Descripción orientativa. La tiene que validar el departamento de MMO.</div>':""}
+<h3>Viene de</h3>${inn.map(x=>lk(x.a,x.w)).join("")||'<div class="box">Es un punto de partida del recorrido.</div>'}
+<h3>Alimenta</h3>${out.map(x=>lk(x.b,x.w)).join("")||'<div class="box">Cierra el recorrido: se evidencia en el egreso y la Expotécnica.</div>'}
+${pts.length?`<h3>Puentes con ${m.sp=="mmo"?"ACPI":"MMO"}</h3>`+pts.map(x=>lk(x.a==id?x.b:x.a,x.w)).join(""):""}
+${water[id]?`<h3>Misión del agua</h3><div class="box">${water[id]}</div>`:""}${m.mmo&&!pts.length&&view!="mmo"?`<h3>Puente con MMO</h3><div class="box">${m.mmo}</div>`:""}
+${m.sp=="acpi"&&m.l!="sci"?`<h3>Relevamiento</h3><div class="box">${docs.includes(id)?"Hay documentación cargada en el Proyecto ACPI.":"Documentación pendiente de reunir en el Proyecto ACPI."}</div>`:""}`;
+side.classList.add("open");side.scrollTop=0;
+if(scroll)$("scroll").scrollIntoView({behavior:"smooth",block:"start"});
+$("scroll").scrollTo({left:m.x*stage.s-$("scroll").clientWidth/3,behavior:"smooth"})}
+function close(){sel=null;$("side").classList.remove("open");paint()}
+document.addEventListener("click",v=>{const b=v.target.closest("[data-id]");if(b)pick(b.dataset.id,!b.closest("#side"))});
+$("x").onclick=close;document.addEventListener("keydown",v=>{if(v.key=="Escape"){close();stop()}});
+function press(){[...$("routes").children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.r==route&&!line));[...$("legend").children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.l==line))}
+function setRoute(r){stop();line=null;route=r;close();$("msg").textContent=R.find(x=>x[0]==r)[3];press()}
+function routes(){$("routes").innerHTML="";R.forEach(r=>{const b=document.createElement("button");b.className="btn";b.dataset.r=r[0];b.textContent=r[1];b.onclick=()=>setRoute(r[0]);$("routes").append(b)})}
+order.forEach(k=>{const b=document.createElement("button");b.className="lg";b.dataset.l=k;b.style.setProperty("--c",`var(--${k})`);b.innerHTML="<i></i><span></span>";b.onclick=()=>{stop();const v=line==k?null:k;if(v=="gen"&&!showGen)toggleGen();route="todo";line=v;close();$("msg").textContent=v?"Línea: "+lname(v)+".":R[0][3];press()};$("legend").append(b)});
+function legend(){[...$("legend").children].forEach(b=>b.lastChild.textContent=lname(b.dataset.l))}
+function setView(v){stop();view=v;R=VR[v];route="todo";line=null;sel=null;$("side").classList.remove("open");[...$("views").children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.v==v));routes();legend();layout();$("msg").textContent=R[0][3];press();paint();list()}
+[["ambas","Una sola escuela"],["acpi","ACPI"],["mmo","MMO"]].forEach(v=>{const b=document.createElement("button");b.className="btn";b.dataset.v=v[0];b.textContent=v[1];b.onclick=()=>setView(v[0]);$("views").append(b)});
+function toggleGen(){showGen=!showGen;$("gen").setAttribute("aria-pressed",showGen);$("gen").textContent=showGen?"Ocultar formación general":"Mostrar formación general";layout();paint()}
+$("gen").onclick=toggleGen;
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
+$("q").oninput=v=>{stop();close();line=null;route="todo";press();const q=norm(v.target.value.trim());if(!q){paint();$("msg").textContent=R[0][3];return}const f=A.filter(m=>!m.el.hidden&&norm(m.name+" "+m.d).includes(q));const s=new Set(f.map(m=>m.id));A.forEach(m=>{m.el.classList.toggle("dim",!s.has(m.id));m.el.classList.toggle("rel",s.has(m.id))});E.forEach(x=>{x.el.setAttribute("class","e dim"+(x.br?" br":""));x.on=false});$("msg").textContent=f.length?f.length+" coincidencias. Enter abre la primera.":"Sin coincidencias. Probá otra palabra o mostrá la formación general.";$("q").first=f[0]};
+$("q").onkeydown=v=>{if(v.key=="Enter"&&$("q").value&&$("q").first)pick($("q").first.id)};
+const T12=["1° año: curiosidad y base. Todo el tronco es común a ACPI y MMO.","2° año: datos, CAD, control y taller. Es el puente hacia la elección."];
+const TA=["Programar y controlar prototipos.","Algoritmos, electrónica y automatización.","Sensores, redes, máquinas, fluidos y primera práctica.","SCADA, embebidos, laboratorios y práctica en ambientes de trabajo."],TM=["Dibujo, seguridad y primer taller de obra.","Arquitectura, estática, materiales y obra gruesa.","Hormigón, instalaciones, obra fina y primera práctica.","Proyecto final, estructuras, presupuesto y práctica."];
+const tourText=y=>y<3?T12[y-1]:y+"° año. "+(view!="mmo"?"ACPI: "+TA[y-3]+" ":"")+(view!="acpi"?"MMO: "+TM[y-3]:"");
+function stop(){if(!timer)return;clearTimeout(timer);timer=null;$("tour").textContent="▶ Recorrer año por año";yh.forEach(d=>d.classList.remove("on"))}
+function step(y){if(y>6){stop();setRoute("todo");return}yh.forEach((d,i)=>d.classList.toggle("on",i==y-1));$("msg").textContent=tourText(y);A.forEach(m=>{m.el.classList.toggle("dim",m.y!=y);m.el.classList.toggle("rel",m.y==y);m.el.classList.remove("sel")});E.forEach(x=>{const k=!x.off&&N[x.b].y==y&&N[x.a].y<=y;x.el.setAttribute("class","e"+(x.br?" br":"")+(k?" hot":" dim"));x.on=k;if(k){const a=N[x.a].el;a.classList.remove("dim")}});$("scroll").scrollTo({left:(col(y)-228)*stage.s,behavior:"smooth"});timer=setTimeout(()=>step(y+1),5200)}
+$("tour").onclick=()=>{if(timer){stop();setRoute("todo");return}close();line=null;route="todo";press();$("tour").textContent="■ Detener recorrido";step(1)};
+const MM=["Croquis y medidas del recorrido del agua","Maqueta con su instalación y normas de seguridad","Planos, materiales y obra gruesa","Instalación sanitaria y eléctrica","Proyecto de edificio con cómputo y presupuesto"];
+[["1° y 2°","Observar y representar","Recorrido del agua: croquis, medidas y planilla","Común a las dos especialidades","Leer consignas, medir y dibujar"],["3°","Sentir y actuar","Sensor de nivel con Arduino y página del proyecto","Maqueta compartida","Programar y documentar"],["4°","Pensar y ordenar","Datos de consumo en Python y simulación","Cómputos de una vivienda","Resolver con lógica"],["5°","Automatizar","Bombeo con PLC y proyecto con comitente","Instalaciones sanitarias y eléctricas","Trabajar en equipo e informar"],["6°","Supervisar","SCADA, MQTT, Node-RED y práctica profesional","Datos de un edificio","Actuar con autonomía"]].forEach((s,i)=>$("road").insertAdjacentHTML("beforeend",`<div class="st"><h3>${s[0]} · ${s[1]}</h3><dl><dt>MISIÓN ACPI</dt><dd>${s[2]}</dd><dt>MISIÓN MMO</dt><dd>${MM[i]}</dd><dt>ENCUENTRO</dt><dd>${s[3]}</dd><dt>CAPACIDAD DEL PEI</dt><dd>${s[4]}</dd></dl></div>`));
+function list(){$("list").innerHTML="";for(let y=1;y<7;y++)$("list").insertAdjacentHTML("beforeend",`<div class="grp"><h3>${y}° año</h3><div class="grid">${A.filter(m=>m.y==y&&m.l!="gen"&&(!m.sp||view=="ambas"||m.sp==view)).sort((a,b)=>order.indexOf(a.l)-order.indexOf(b.l)).map(m=>`<button class="lk" data-id="${m.id}" style="--c:var(--${m.l})"><b>${m.name}${m.sp?" · "+m.sp.toUpperCase():""}</b><span>${m.d}</span></button>`).join("")}</div></div>`)}
+setView("ambas");addEventListener("resize",fit);
+function tick(t){drops.forEach(d=>{const x=d.x;if(x.off||x.on===false){d.c.style.display="none";return}d.c.style.display="";const p=x.el.getPointAtLength(((t/3800+d.o)%1)*x.len);d.c.setAttribute("cx",p.x);d.c.setAttribute("cy",p.y)});requestAnimationFrame(tick)}
+if(drops.length)requestAnimationFrame(tick);
+</script>
+</body>
+</html>
